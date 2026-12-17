@@ -64,7 +64,26 @@ def test_aim_controller():
     aim3 = geometry.AimController(servo3)
     command = aim3.aim(500.0, 0.0, 10.0)
     assert command["pan"] <= aim3.pan_max + 1e-6
-    print("OK  AimController limit dan slew rate")
+
+    # Kamera diam: target absolut berulang tidak boleh terakumulasi (windup).
+    servo4 = MockServoController()
+    aim4 = geometry.AimController(
+        servo4, camera_on_platform=False, max_speed=100.0
+    )
+    command = aim4.aim(10.0, 0.0, 1.0)
+    assert almost_equal(command["pan"], 10.0)
+    command = aim4.aim(10.0, 0.0, 1.0)
+    assert almost_equal(command["pan"], 10.0)
+
+    # Kamera di platform: sudut relatif memang menumpuk ke posisi baru.
+    servo5 = MockServoController()
+    aim5 = geometry.AimController(
+        servo5, camera_on_platform=True, max_speed=100.0
+    )
+    aim5.aim(10.0, 0.0, 1.0)
+    command = aim5.aim(10.0, 0.0, 1.0)
+    assert almost_equal(command["pan"], 20.0)
+    print("OK  AimController limit, slew rate, dan mode kamera fixed")
 
 
 def test_detector():

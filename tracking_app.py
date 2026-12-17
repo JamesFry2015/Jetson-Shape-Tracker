@@ -239,6 +239,17 @@ def parse_args():
                         choices=("mock", "arduino", "pca9685", "gpio"))
     parser.add_argument("--pointer", default=config.POINTER_BACKEND,
                         choices=("mock", "arduino", "gpio"))
+    camera_group = parser.add_mutually_exclusive_group()
+    camera_group.add_argument(
+        "--camera-on-platform", dest="camera_on_platform",
+        action="store_true", default=None,
+        help="Kamera ikut berputar bersama platform servo (setelah dirakit).",
+    )
+    camera_group.add_argument(
+        "--camera-fixed", dest="camera_on_platform",
+        action="store_false", default=None,
+        help="Kamera diam tidak ikut servo (default saat rig belum dirakit).",
+    )
     parser.add_argument("--scale", type=float, default=config.DEPTH_SCALE)
     parser.add_argument("--num-disparities", type=int,
                         default=config.DEPTH_NUM_DISPARITIES)
@@ -287,7 +298,12 @@ def main():
     detector = TargetDetector()
     servo = create_servo_controller(args.servo, verbose=args.verbose)
     pointer = create_pointer_controller(args.pointer, verbose=args.verbose)
-    aim = AimController(servo)
+    aim = AimController(servo, camera_on_platform=args.camera_on_platform)
+    print("[INFO] Kamera: {}".format(
+        "ikut platform servo (incremental)"
+        if aim.camera_on_platform
+        else "diam / fixed camera (sudut absolut, tanpa windup)"
+    ))
 
     left_camera = right_camera = None
     if replay_pairs is None:
@@ -314,6 +330,7 @@ def main():
     laser_on = False
     acquire_time = None
     point_time = None
+    search_since = None
     last_time = time.monotonic()
     last_control_time = time.monotonic()
     started = time.time()
@@ -403,24 +420,60 @@ def main():
                 set_laser(False)
                 acquire_time = None
                 point_time = None
-                last_control_time = time.monotonic()
+                if state == STATE_SEARCH:
+                    if search_since is None:
+                        search_since = now
+                    elif now - search_since >= config.SAFE_RETURN_TO_CENTER_S:
+                        # Kembali pelan ke tengah setelah lama tidak ada target
+                        # supaya servo tidak parkir di batas.
+                        control_now = time.monotonic()
+                        control_dt = control_now - last_control_time
+                        last_control_time = control_now
+                        aim_cmd = aim.center(control_dt)
+                    else:
+                        last_control_time = now
+                else:
+                    search_since = None
+                    last_control_time = now
             else:
                 lost_frames = 0
+                search_since = None
                 angles = camera_angles(loc["X"], loc["Y"], loc["Z"])
                 if angles is None:
                     state = STATE_SAFE
                     set_laser(False)
                 else:
-                    pan_delta, tilt_delta = angles
-                    error = max(abs(pan_delta), abs(tilt_delta))
+                    pan_meas, tilt_meas = angles
                     if acquire_time is None:
                         acquire_time = now
                         point_time = None
 
-                    # Nyalakan laser hanya saat sudah dekat target.
-                    set_laser(error < 5.0 or state == STATE_POINT)
+                    # target_* selalu sudut platform ABSOLUT.
+                    # - kamera di platform: target = current + sudut kamera
+                    # - kamera diam: target = sudut kamera (tidak menumpuk!)
+                    if aim.camera_on_platform:
+                        target_pan = aim.current_pan + pan_meas
+                        target_tilt = aim.current_tilt + tilt_meas
+                    else:
+                        target_pan, target_tilt = pan_meas, tilt_meas
+                    residual_pan = target_pan - aim.current_pan
+                    residual_tilt = target_tilt - aim.current_tilt
+                    error = max(abs(residual_pan), abs(residual_tilt))
 
-                    if laser_on and target is not None:
+                    # Laser hanya ON saat state POINT (target sudah di dalam
+                    # toleransi & servo hampir selesai mengejar). Selama AIM
+                    # laser OFF agar tidak menyapu keluar target/batas.
+                    if error > config.AIM_TOLERANCE_DEG:
+                        state = STATE_AIM
+                        set_laser(False)
+                    else:
+                        state = STATE_POINT
+                        set_laser(True)
+                        if point_time is None:
+                            point_time = now
+
+                    if state == STATE_POINT and laser_on \
+                            and target is not None:
                         x, y, width, height = target["bbox"]
                         pad_x = max(20, int(0.5 * width))
                         pad_y = max(20, int(0.5 * height))
@@ -441,9 +494,12 @@ def main():
                                 target["centroid"][0], target["centroid"][1],
                                 engine.fx, engine.fy,
                             )
-                            pan_delta += 0.6 * corr_pan
-                            tilt_delta += 0.6 * corr_tilt
-                            error = max(abs(pan_delta), abs(tilt_delta))
+                            target_pan += 0.6 * corr_pan
+                            target_tilt += 0.6 * corr_tilt
+                            residual_pan = target_pan - aim.current_pan
+                            residual_tilt = target_tilt - aim.current_tilt
+                            error = max(abs(residual_pan),
+                                        abs(residual_tilt))
                             spot_error = pointing_error_cm(
                                 target["centroid"][0], target["centroid"][1],
                                 spot["u"], spot["v"], loc["Z"],
@@ -452,21 +508,24 @@ def main():
                             inside = point_inside_target(
                                 spot["u"], spot["v"], target
                             )
-
-                    if error > config.AIM_TOLERANCE_DEG:
-                        state = STATE_AIM
-                        if error > 5.0:
-                            set_laser(False)
-                    else:
-                        state = STATE_POINT
-                        set_laser(True)
-                        if point_time is None:
-                            point_time = now
+                            if error > config.AIM_TOLERANCE_DEG:
+                                state = STATE_AIM
+                                set_laser(False)
+                                point_time = None
 
                     control_now = time.monotonic()
                     control_dt = control_now - last_control_time
                     last_control_time = control_now
-                    aim_cmd = aim.aim(pan_delta, tilt_delta, control_dt)
+                    if aim.camera_on_platform:
+                        aim_delta_pan = target_pan - aim.current_pan
+                        aim_delta_tilt = target_tilt - aim.current_tilt
+                    else:
+                        aim_delta_pan, aim_delta_tilt = (
+                            target_pan, target_tilt
+                        )
+                    aim_cmd = aim.aim(
+                        aim_delta_pan, aim_delta_tilt, control_dt
+                    )
 
             summary_states[state] = summary_states.get(state, 0) + 1
 

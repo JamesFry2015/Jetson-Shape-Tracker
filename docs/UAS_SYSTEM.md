@@ -157,6 +157,13 @@ Semua parameter ada di `config.py`:
 - `CALIB_PATH`: file `stereo_calibration.npz`.
 - `DEPTH_SCALE`, `DEPTH_NUM_DISPARITIES`: default 0.5 dan 160 (setara 320
   pada resolusi penuh, cukup untuk 30 cm).
+- `DETECT_SCALE`: default 0.5; detektor warna/bentuk bekerja pada setengah
+  resolusi lalu mengembalikan kontur/bbox ke koordinat 1280x720, sehingga
+  deteksi turun dari ~0.49 s menjadi ~0.04 s per frame.
+- Tracking live memakai `DepthEngine.locate_roi()`: SGBM hanya dihitung pada
+  crop ROI di sekitar target (termasuk margin cincin) sehingga ~0.03-0.05 s
+  per frame, bukan ~0.8 s full-frame. `compute()` full-frame tetap dipakai
+  `measure_depth.py`/`evaluate_depth.py` untuk pengukuran depth.
 - `TARGETS`: HSV, bentuk, dan ukuran fisik target (untuk mode monocular).
 - `SERVO_BACKEND`: `mock`, `arduino`, `pca9685`, atau `gpio` (default
   `mock`; beri `--servo arduino` saat menjalankan aplikasi).
@@ -167,7 +174,15 @@ Semua parameter ada di `config.py`:
   (default `/dev/ttyUSB0`, 115200, 4 detik).
 - `POINTER_OFFSET_M`: offset pointer terhadap kamera kiri (X kanan, Y bawah,
   Z depan), diukur setelah rig dirakit.
-- `CAMERA_ON_PLATFORM`: true jika kamera ikut berputar bersama pointer.
+- `CAMERA_ON_PLATFORM`: **default `False`** (kamera diam, sudut servo
+  dihitung absolut dari sudut kamera sehingga tidak windup ke batas 20/160
+  selama mekanisme belum dirakit). Setelah kamera ikut berputar bersama
+  pan-tilt, jalankan dengan `--camera-on-platform` (atau ubah `True` di
+  `config.py`) untuk mode incremental closed-loop. Flag `--camera-fixed`
+  memaksa mode kamera diam.
+- Laser hanya ON pada state `POINT` (error residual ≤ `AIM_TOLERANCE_DEG`);
+  selama `AIM`, `SAFE`, dan `SEARCH` laser OFF. Di `SEARCH`, setelah
+  `SAFE_RETURN_TO_CENTER_S` (5 s) servo kembali pelan ke tengah (90/90).
 - `POINTER_BACKEND`, `POINTER_GPIO_PIN`, `POINTER_ACTIVE_HIGH`: kontrol laser
   (`--pointer arduino` memakai Uno D9).
 
@@ -220,8 +235,8 @@ Kamera langsung dengan servo mock:
 python3 tracking_app.py --servo mock --pointer mock
 ```
 
-Kondisi aman diuji dengan tidak menampilkan target: servo hold, laser OFF,
-state `SAFE`/`SEARCH`.
+Kondisi aman diuji dengan tidak menampilkan target: servo hold saat `SAFE`,
+laser OFF; setelah 5 s dalam `SEARCH` servo kembali pelan ke tengah 90/90.
 
 Demo lengkap tanpa hardware (gambar sintetis, bukan pengganti kalibrasi asli):
 
@@ -362,13 +377,16 @@ Yang dicatat:
 - Success rate: persentase titik laser di dalam area target.
 - Waktu respons: dari target terdeteksi sampai state `POINT`.
 - Uji perpindahan target dan target hilang (state `SAFE`, servo hold,
-  laser OFF).
+  laser OFF; `SEARCH` > 5 s lalu kembali pelan ke tengah).
 - Perbandingan monocular vs stereo memakai target dan kalibrasi yang sama.
 
 ## 11. Batasan yang diketahui
 
-- SGBM full-res 1280x720 membutuhkan 3-5 detik per frame di Jetson Nano;
-  karena itu disparity dihitung pada setengah resolusi (~0.74 detik).
+- SGBM full-frame pada setengah resolusi (640x360, 160 disparity) masih
+  membutuhkan ~0.7-0.8 detik per frame di Jetson Nano (OpenCV 3.2 tanpa
+  CUDA). Karena itu tracking live hanya menjalankan SGBM pada ROI target
+  (`locate_roi`, ~0.03-0.05 s untuk target 60-100 cm); tanpa target tidak
+  ada SGBM sehingga feed GUI tetap responsif.
 - `numDisparities` harus cukup untuk jarak terdekat. Untuk rig ini,
   30 cm membutuhkan minimal 256 pada full-res; default sistem memakai 160
   pada half-res (setara 320).

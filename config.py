@@ -121,7 +121,11 @@ ARDUINO_READY_TIMEOUT_S = 4.0
 # Offset pointer terhadap kamera kiri, dalam frame kamera:
 # X ke kanan, Y ke bawah, Z ke depan (meter).
 POINTER_OFFSET_M = (0.0, 0.0, 0.0)
-CAMERA_ON_PLATFORM = True
+# False = kamera diam (belum dirakit di platform servo): sudut servo dihitung
+# absolut dari sudut kamera sehingga tidak terjadi windup ke batas 20/160.
+# True = kamera ikut berputar bersama pan-tilt (mode incremental closed-loop);
+# aktifkan lewat --camera-on-platform setelah mekanisme dirakit.
+CAMERA_ON_PLATFORM = False
 
 POINTER_BACKEND = "mock"  # "mock", "arduino", atau "gpio"
 POINTER_GPIO_PIN = 12
