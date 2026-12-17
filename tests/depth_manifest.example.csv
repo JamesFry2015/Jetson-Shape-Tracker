@@ -1,0 +1,4 @@
+left,right,truth_m,roi_x,roi_y,roi_size
+pairs/left_00.png,pairs/right_00.png,0.300,640,360,30
+pairs/left_01.png,pairs/right_01.png,0.600,640,360,30
+pairs/left_02.png,pairs/right_02.png,1.000,640,360,30

@@ -1,0 +1,12 @@
+# Jetson Nano / JetPack 4.x sudah menyediakan numpy dan OpenCV 3.2 sebagai
+# paket sistem. Jangan pip install opencv-python di Jetson karena akan
+# menimpa build sistem yang sudah teruji.
+numpy>=1.13
+
+# Opsional, hanya jika memakai driver servo PCA9685:
+#   sudo apt install python3-smbus
+# atau:
+#   pip3 install smbus2
+
+# Opsional, hanya jika memakai PWM GPIO langsung:
+#   sudo apt install python3-jetson-gpio

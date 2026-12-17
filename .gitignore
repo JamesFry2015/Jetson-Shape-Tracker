@@ -1,0 +1,19 @@
+# Dataset dan hasil besar
+pairs/
+pairs_lama/
+logs/
+
+# Visualisasi yang dihasilkan ulang
+rectified_left.png
+rectified_right.png
+disparity.png
+track_screenshot_*.png
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Editor
+.vscode/
+.idea/

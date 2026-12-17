@@ -1,0 +1,21 @@
+digraph Wiring {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.4, ranksep=0.7, bgcolor="white", pad=0.25];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10, fillcolor="#f4f6f8", color="#5a6672", penwidth=1.2];
+  edge  [fontname="DejaVu Sans", fontsize=8, color="#5a6672", arrowsize=0.7];
+
+  jetson [label="Jetson Nano\nUSB host", fillcolor="#d6eaf8", width=2.0];
+  uno    [label="Arduino Uno\nD3 = pan signal\nD5 = tilt signal\nD9 = laser signal\nD13 = LED indikator\nUSB 5V (logika)", fillcolor="#fdebd0", width=2.4];
+  psu    [label="Adaptor 5 V / >= 2 A\n(terpisah dari Jetson)", fillcolor="#e8f8f5", width=2.0];
+  pan    [label="Servo pan SG90\noranye = D3\nmerah = 5 V\ncokelat = GND", fillcolor="#f9e79f"];
+  tilt   [label="Servo tilt SG90\noranye = D5\nmerah = 5 V\ncokelat = GND", fillcolor="#f9e79f"];
+  laser  [label="Modul laser Class 2\nSIG = D9\nVCC = 5 V (sesuai modul)\nGND = GND\n(modul 3-pin; diode telanjang\nwajib transistor + resistor)", fillcolor="#fadbd8", width=2.6];
+
+  jetson -> uno [label="USB cable\n(serial 115200)"];
+  psu -> pan [label="+5 V"];
+  psu -> tilt [label="+5 V"];
+  psu -> uno [label="GND common\n(jangan 5V ke pin 5V Uno)"];
+  psu -> laser [label="VCC + GND"];
+  uno -> pan [label="D3"];
+  uno -> tilt [label="D5"];
+  uno -> laser [label="D9"];
+}

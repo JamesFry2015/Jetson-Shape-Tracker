@@ -1,0 +1,53 @@
+digraph UAS {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.35, ranksep=0.55, bgcolor="white", pad=0.2];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10, fillcolor="#f4f6f8", color="#5a6672", penwidth=1.2];
+  edge  [fontname="DejaVu Sans", fontsize=8, color="#5a6672", arrowsize=0.7];
+
+  subgraph cluster_sensor {
+    label="Sensor"; style="rounded,dashed"; color="#7f8c8d"; fontsize=10;
+    camL [label="Kamera kiri IMX219\nsensor-id=0\n1280x720 @30fps", fillcolor="#d6eaf8"];
+    camR [label="Kamera kanan IMX219\nsensor-id=1\n1280x720 @30fps", fillcolor="#d6eaf8"];
+  }
+
+  subgraph cluster_perception {
+    label="Persepsi (Jetson Nano)"; style="rounded,dashed"; color="#7f8c8d"; fontsize=10;
+    rect  [label="Rektifikasi stereo\nstereo_calibration.npz", fillcolor="#e8f8f5"];
+    sgbm  [label="SGBM half-res\nDEPTH_SCALE=0.5\nnumDisparities=160", fillcolor="#e8f8f5"];
+    det   [label="TargetDetector\nHSV + contour\nmerah lingkaran / hijau kotak /\nbiru segitiga", fillcolor="#e8f8f5"];
+    depth [label="Depth per target\ninterior -> cincin\nvalidasi + MAD", fillcolor="#e8f8f5"];
+    geom  [label="Geometry + AimController\n(X,Y,Z) -> pan/tilt\nlimit + slew rate", fillcolor="#e8f8f5"];
+  }
+
+  subgraph cluster_control {
+    label="Kontrol & aktuator"; style="rounded,dashed"; color="#7f8c8d"; fontsize=10;
+    link  [label="ArduinoLink\nUSB serial 115200\nP <pan> <tilt> <laser>", fillcolor="#fdebd0"];
+    uno   [label="Arduino Uno\nfirmware pan_tilt_laser\nfailsafe 3 detik", fillcolor="#fdebd0"];
+    pan   [label="Servo pan (SG90)\nD3", fillcolor="#fdebd0"];
+    tilt  [label="Servo tilt (SG90)\nD5", fillcolor="#fdebd0"];
+    laser [label="Laser Class 2\nD9 + driver transistor\nLED D13 indikator", fillcolor="#fadbd8"];
+  }
+
+  subgraph cluster_ui {
+    label="Antarmuka & evaluasi"; style="rounded,dashed"; color="#7f8c8d"; fontsize=10;
+    gui [label="GUI OpenCV\nbbox, 3D, sudut, state", fillcolor="#f4ecf7"];
+    log [label="CSV logger\nlogs/track_*.csv", fillcolor="#f4ecf7"];
+    eval [label="evaluate_depth.py\nevaluate_tracking.py\nMAE, pointing error,\nsuccess rate, respons", fillcolor="#f4ecf7"];
+  }
+
+  camL -> rect;
+  camR -> rect;
+  rect -> sgbm;
+  rect -> det;
+  det -> depth [label="bbox + mask"];
+  sgbm -> depth [label="disparity"];
+  depth -> geom [label="X, Y, Z"];
+  geom -> link [label="sudut servo + laser"];
+  link -> uno;
+  uno -> pan;
+  uno -> tilt;
+  uno -> laser;
+  depth -> gui;
+  geom -> gui;
+  gui -> log;
+  log -> eval;
+}

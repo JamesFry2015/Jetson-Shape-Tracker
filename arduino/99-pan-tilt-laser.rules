@@ -1,0 +1,5 @@
+# Izin permanen untuk Arduino Uno CH340 clone (1a86:7523) di /dev/ttyUSB*.
+# Salin ke /etc/udev/rules.d/ lalu jalankan:
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+# Cabut dan pasang ulang kabel USB Arduino setelahnya.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", MODE="0666", GROUP="dialout"
