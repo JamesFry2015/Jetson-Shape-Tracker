@@ -1,7 +1,16 @@
-# Jetson Nano / JetPack 4.x sudah menyediakan numpy dan OpenCV 3.2 sebagai
-# paket sistem. Jangan pip install opencv-python di Jetson karena akan
-# menimpa build sistem yang sudah teruji.
+# Jetson Nano / JetPack 4.x sudah menyediakan numpy, OpenCV 3.2, dan
+# matplotlib sebagai paket sistem. Jangan pip install opencv-python di Jetson
+# karena akan menimpa build sistem yang sudah teruji.
 numpy>=1.13
+# Dipakai oleh evaluate_tracking.py (grafik evaluasi); di Jetson sudah ada.
+matplotlib>=2.1
+
+# OpenCV (cv2) wajib tersedia. Di Jetson Nano gunakan OpenCV sistem
+# (python3-opencv / JetPack), bukan pip install opencv-python.
+# Di PC lain: pip install opencv-python==3.2.0.7 atau versi 3.x/4.x.
+
+# Catatan: seluruh akses kamera, serial Arduino, dan driver memakai modul
+# standar Python (tidak butuh pyserial).
 
 # Opsional, hanya jika memakai driver servo PCA9685:
 #   sudo apt install python3-smbus
