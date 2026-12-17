@@ -22,8 +22,8 @@ digraph UAS {
     label="Kontrol & aktuator"; style="rounded,dashed"; color="#7f8c8d"; fontsize=10;
     link  [label="ArduinoLink\nUSB serial 115200\nP <pan> <tilt> <laser>", fillcolor="#fdebd0"];
     uno   [label="Arduino Uno\nfirmware pan_tilt_laser\nfailsafe 3 detik", fillcolor="#fdebd0"];
-    pan   [label="Servo pan (SG90)\nD3", fillcolor="#fdebd0"];
-    tilt  [label="Servo tilt (SG90)\nD5", fillcolor="#fdebd0"];
+    pan   [label="Servo pan horizontal (SG90)\nD5", fillcolor="#fdebd0"];
+    tilt  [label="Servo tilt vertikal (SG90)\nD3", fillcolor="#fdebd0"];
     laser [label="Laser Class 2\nD9 + driver transistor\nLED D13 indikator", fillcolor="#fadbd8"];
   }
 

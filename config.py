@@ -99,14 +99,15 @@ TILT_MIN_DEG = 20.0
 TILT_MAX_DEG = 160.0
 SERVO_MIN_PULSE_US = 500
 SERVO_MAX_PULSE_US = 2500
-SERVO_MAX_SPEED_DEG_S = 120.0
+# Pelan agar mekanisme/bracket tidak tersentak lepas (sebelumnya 120).
+SERVO_MAX_SPEED_DEG_S = 15.0
 SERVO_SETTLE_TIME_S = 0.35
 
 # ---------------------------------------------------------------------------
 # Arduino Uno (backend servo/pointer "arduino" / "serial")
 # ---------------------------------------------------------------------------
 # Firmware: arduino/pan_tilt_laser/pan_tilt_laser.ino
-# Pin Uno: laser D9, servo pan D3, servo tilt D5.
+# Pin Uno: laser D9, servo pan (horizontal) D5, servo tilt (vertikal) D3.
 ARDUINO_PORT = "/dev/ttyUSB0"  # atau "auto" untuk deteksi otomatis
 ARDUINO_BAUD = 115200
 ARDUINO_READY_TIMEOUT_S = 4.0

@@ -3,8 +3,8 @@
 
   Hardware:
     - Laser (sinyal)      : D9  (HIGH = ON, aktif-high)
-    - Servo pan  SG90     : D3  (sinyal oranye)
-    - Servo tilt SG90     : D5  (sinyal oranye)
+    - Servo pan  SG90     : D5  (sumbu horizontal, sinyal oranye)
+    - Servo tilt SG90     : D3  (sumbu vertikal, sinyal oranye)
     - LED bawaan          : D13 (indikator laser ON)
     - USB serial 115200   : ke Jetson Nano (/dev/ttyUSB0)
 
@@ -37,8 +37,8 @@
 #include <Servo.h>
 
 const uint8_t PIN_LASER = 9;
-const uint8_t PIN_PAN = 3;
-const uint8_t PIN_TILT = 5;
+const uint8_t PIN_PAN = 5;   // horizontal
+const uint8_t PIN_TILT = 3;  // vertikal
 const bool LASER_ACTIVE_HIGH = true;
 
 const float PAN_CENTER = 90.0;
@@ -94,13 +94,15 @@ void printStatus() {
 void selfTest() {
   // Sapuan servo + kedip laser. Hanya berjalan jika diperintah lewat 'T'.
   setLaser(false);
-  for (int a = 70; a <= 110; a += 2) {
+  // Gerak pelan: 1 derajat per 80 ms (~12.5 derajat/detik) agar mekanisme
+  // tidak tersentak dan servo/bracket tidak lepas.
+  for (int a = 70; a <= 110; a += 1) {
     applyServos(a, TILT_CENTER);
-    delay(20);
+    delay(80);
   }
-  for (int a = 110; a >= 70; a -= 2) {
+  for (int a = 110; a >= 70; a -= 1) {
     applyServos(PAN_CENTER, a);
-    delay(20);
+    delay(80);
   }
   applyServos(PAN_CENTER, TILT_CENTER);
   setLaser(true);

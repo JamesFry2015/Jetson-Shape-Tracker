@@ -54,7 +54,7 @@ Diagram sumber: `docs/diagrams/architecture.dot`. Ringkasan aliran data:
          ▼
 ┌──────────────────┐        ┌─────────────────┐
 │ Arduino Uno      │        │ Laser Class 2   │
-│ D3 pan, D5 tilt  │        │ D9 + driver     │
+│ D5 pan, D3 tilt  │        │ D9 + driver     │
 │ D9 laser, D13 LED│        │ LED D13         │
 └──────────────────┘        └─────────────────┘
          ▲
@@ -92,7 +92,7 @@ servo dan laser melalui USB serial dari Jetson:
 - NVIDIA Jetson Nano Developer Kit (JetPack 4.x, Ubuntu 18.04).
 - 2x kamera CSI IMX219 (sudah terpasang, modul rotasi 180 derajat).
 - Arduino Uno (CH340 clone di `/dev/ttyUSB0`) + kabel USB.
-- 2x servo SG90: **pan = D3**, **tilt = D5**.
+- 2x servo SG90: **pan/horizontal = D5**, **tilt/vertikal = D3**.
 - Laser pointer merah Class 2: **sinyal = D9**, LED D13 sebagai indikator.
 - Adaptor 5 V terpisah (≥ 2 A) untuk servo/laser, GND disatukan dengan Uno.
 
@@ -102,8 +102,8 @@ Diagram sumber: `docs/diagrams/wiring_arduino.dot`. Wiring ringkas:
 
 ```
 Jetson USB  -> Arduino Uno USB (serial 115200, juga 5V logika)
-Uno D3      -> sinyal servo pan  (oranye)
-Uno D5      -> sinyal servo tilt (oranye)
+Uno D3      -> sinyal servo tilt/vertikal (oranye)
+Uno D5      -> sinyal servo pan/horizontal (oranye)
 Uno D9      -> SIG modul laser  (aktif-high; LED D13 menyala saat ON)
 Uno GND     -> GND adaptor + GND modul laser + GND servo (common ground)
 Adaptor +5V -> VCC servo pan, VCC servo tilt, VCC modul laser
@@ -157,7 +157,9 @@ Semua parameter ada di `config.py`:
 - `TARGETS`: HSV, bentuk, dan ukuran fisik target (untuk mode monocular).
 - `SERVO_BACKEND`: `mock`, `arduino`, `pca9685`, atau `gpio` (default
   `mock`; beri `--servo arduino` saat menjalankan aplikasi).
-- `PAN_*`, `TILT_*`: center, batas, arah, kecepatan maksimum (`SERVO_MAX_SPEED_DEG_S`).
+- `PAN_*`, `TILT_*`: center, batas, arah, kecepatan maksimum
+  (`SERVO_MAX_SPEED_DEG_S = 15.0` derajat/detik agar mekanisme tidak
+  tersentak; self-test firmware juga 1 derajat per 80 ms).
 - `ARDUINO_PORT`, `ARDUINO_BAUD`, `ARDUINO_READY_TIMEOUT_S`: koneksi Uno
   (default `/dev/ttyUSB0`, 115200, 4 detik).
 - `POINTER_OFFSET_M`: offset pointer terhadap kamera kiri (X kanan, Y bawah,

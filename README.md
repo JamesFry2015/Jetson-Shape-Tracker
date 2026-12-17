@@ -7,7 +7,8 @@ Praktikum stereo vision dengan NVIDIA Jetson Nano dan dua kamera CSI IMX219.
 > pada kalibrasi stereo dan pengukuran dasar.
 >
 > Ringkasan hardware UAS: Jetson Nano + 2x IMX219, Arduino Uno sebagai
-> pengendali servo pan (D3), servo tilt (D5), dan laser Class 2 (D9) lewat
+> pengendali servo pan/horizontal (D5), servo tilt/vertikal (D3), dan laser
+> Class 2 (D9) lewat
 > USB serial. Diagram arsitektur/wiring ada di `docs/images/`, firmware di
 > `arduino/pan_tilt_laser/`, kartu target siap cetak di `targets/`, dan
 > matriks percobaan di `tests/tracking_plan.csv`. Menjalankan dengan hardware:
