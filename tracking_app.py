@@ -308,6 +308,7 @@ def main():
     state = STATE_SEARCH
     mode = "mono" if args.mono else "stereo"
     selected_label = None
+    last_centroid = None
     trial = 0
     lost_frames = 0
     laser_on = False
@@ -368,9 +369,10 @@ def main():
 
             engine.compute(left_frame, right_frame)
             targets = detector.detect(engine.rectified_left)
-            target = select_target(targets, selected_label)
+            target = select_target(targets, selected_label, last_centroid)
             if target is not None:
                 selected_label = target["label"]
+                last_centroid = target["centroid"]
 
             loc_stereo = engine.locate(target) if target is not None else None
             loc_mono = None
@@ -545,6 +547,7 @@ def main():
                 target = next_target(targets, selected_label)
                 if target is not None:
                     selected_label = target["label"]
+                    last_centroid = None
                     show_message("Target: {}".format(target["display"]))
             elif key == ord("m"):
                 mode = "mono" if mode == "stereo" else "stereo"

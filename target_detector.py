@@ -48,12 +48,30 @@ def _classify_shape(contour):
         return None
     aspect = width / float(height)
     extent = area / float(width * height)
+    hull = cv2.convexHull(contour)
+    hull_area = cv2.contourArea(hull)
+    solidity = area / hull_area if hull_area > 0.0 else 0.0
 
-    if vertices == 3:
-        return "triangle"
-    if vertices == 4 and 0.65 <= aspect <= 1.55 and extent >= 0.55:
-        return "square"
-    if circularity >= 0.72 and vertices >= 5:
+    # Ambang ketat supaya benda biru/merah/hijau lain di sekitar meja tidak
+    # salah diklasifikasikan sebagai target. Nilai khas:
+    #   segitiga sama sisi: aspect ~1.15, extent ~0.50, circularity ~0.60
+    #   kotak: aspect ~1.0, extent ~1.0, circularity ~0.785
+    #   lingkaran: aspect ~1.0, extent ~0.785, circularity ~1.0
+    if 0.70 <= aspect <= 1.45 and 0.36 <= extent <= 0.62 \
+            and 0.40 <= circularity <= 0.72 and solidity >= 0.88:
+        if vertices == 3:
+            return "triangle"
+        if vertices == 4 and circularity <= 0.68:
+            return "triangle"
+
+    if 0.68 <= aspect <= 1.45 and extent >= 0.84 \
+            and 0.64 <= circularity <= 0.88 and solidity >= 0.88:
+        if vertices in (4, 5):
+            return "square"
+
+    if aspect >= 0.62 and aspect <= 1.60 and circularity >= 0.80 \
+            and 0.66 <= extent <= 0.90 and solidity >= 0.90 \
+            and vertices >= 5:
         return "circle"
     return None
 
@@ -183,14 +201,28 @@ class TargetDetector(object):
         return output
 
 
-def select_target(targets, preferred_label=None):
-    """Pilih target: label yang sedang diikuti, atau yang terbesar."""
+def select_target(targets, preferred_label=None, preferred_centroid=None):
+    """Pilih target: label yang sedang diikuti, atau yang terbesar.
+
+    Jika ada beberapa kandidat dengan label yang sama, pilih yang centroid-nya
+    paling dekat dengan posisi sebelumnya (kontinuitas tracking) agar deteksi
+    palsu di latar tidak merebut target. Tanpa posisi sebelumnya, pilih area
+    terbesar.
+    """
     if not targets:
         return None
     if preferred_label is not None:
-        for target in targets:
-            if target["label"] == preferred_label:
-                return target
+        candidates = [t for t in targets if t["label"] == preferred_label]
+        if candidates:
+            if preferred_centroid is None:
+                return candidates[0]
+            px, py = preferred_centroid
+
+            def dist2(target):
+                cx, cy = target["centroid"]
+                return (cx - px) ** 2 + (cy - py) ** 2
+
+            return min(candidates, key=dist2)
     return targets[0]
 
 

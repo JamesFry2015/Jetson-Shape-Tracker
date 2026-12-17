@@ -17,7 +17,7 @@ if ROOT not in sys.path:
 import config  # noqa: E402
 import geometry  # noqa: E402
 from servo_controller import MockServoController  # noqa: E402
-from target_detector import TargetDetector  # noqa: E402
+from target_detector import TargetDetector, select_target  # noqa: E402
 
 
 def almost_equal(a, b, tolerance=1e-6):
@@ -85,6 +85,33 @@ def test_detector():
     print("OK  deteksi lingkaran/kotak/segitiga")
 
 
+def test_detector_rejects_clutter():
+    image = np.full((720, 1280, 3), 110, dtype=np.uint8)
+    # Persegi panjang biru dan segitiga biru gepeng: bukan target.
+    cv2.rectangle(image, (100, 300), (300, 450), (224, 96, 0), -1)
+    wide = np.array([[450, 450], [950, 470], [700, 330]], np.int32)
+    cv2.fillPoly(image, [wide], (224, 96, 0))
+    # Elips biru dan poligon acak juga harus ditolak.
+    cv2.ellipse(image, (640, 360), (160, 60), 10, 0, 360,
+                (224, 96, 0), -1)
+    blob = np.array(
+        [[520, 300], [700, 280], [780, 380], [730, 460], [560, 440],
+         [500, 380]], np.int32
+    )
+    cv2.fillPoly(image, [blob], (224, 96, 0))
+    targets = TargetDetector().detect(image)
+    assert targets == [], [t["label"] for t in targets]
+
+    # Dua kandidat label sama: pilih yang terdekat dari posisi sebelumnya.
+    candidates = [
+        {"label": "blue_triangle", "centroid": (100.0, 100.0), "area": 900.0},
+        {"label": "blue_triangle", "centroid": (600.0, 350.0), "area": 500.0},
+    ]
+    chosen = select_target(candidates, "blue_triangle", (620.0, 360.0))
+    assert chosen["centroid"] == (600.0, 350.0)
+    print("OK  tolak clutter warna & pilih kandidat terdekat")
+
+
 def test_pointing_error():
     error = geometry.pointing_error_cm(
         640, 360, 640, 360, 1.0, 1000.0, 1000.0
@@ -102,6 +129,7 @@ def main():
     test_angles()
     test_aim_controller()
     test_detector()
+    test_detector_rejects_clutter()
     test_pointing_error()
     print("\nSEMUA UJI INTI LULUS")
 
