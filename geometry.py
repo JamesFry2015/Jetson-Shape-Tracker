@@ -89,20 +89,25 @@ class AimController(object):
             config.SERVO_MAX_SPEED_DEG_S if max_speed is None else max_speed
         )
 
-        if abs(config.PAN_SIGN) < 1e-6 or abs(config.TILT_SIGN) < 1e-6:
-            raise ValueError("PAN_SIGN/TILT_SIGN tidak boleh nol")
+        if abs(config.PAN_SIGN * config.PAN_GAIN) < 1e-6:
+            raise ValueError("PAN_SIGN/PAN_GAIN tidak boleh nol")
+        if abs(config.TILT_SIGN * config.TILT_GAIN) < 1e-6:
+            raise ValueError("TILT_SIGN/TILT_GAIN tidak boleh nol")
 
-        self.current_pan = 0.0
-        self.current_tilt = 0.0
+        self.current_pan, self.current_tilt = self.servo_to_platform(
+            config.PAN_CENTER_DEG, config.TILT_CENTER_DEG
+        )
 
-        pan_a = (config.PAN_MIN_DEG - config.PAN_CENTER_DEG) / config.PAN_SIGN
-        pan_b = (config.PAN_MAX_DEG - config.PAN_CENTER_DEG) / config.PAN_SIGN
-        tilt_a = (
-            (config.TILT_MIN_DEG - config.TILT_CENTER_DEG) / config.TILT_SIGN
-        )
-        tilt_b = (
-            (config.TILT_MAX_DEG - config.TILT_CENTER_DEG) / config.TILT_SIGN
-        )
+        pan_k = config.PAN_SIGN * config.PAN_GAIN
+        tilt_k = config.TILT_SIGN * config.TILT_GAIN
+        pan_a = (config.POINTER_PAN_OFFSET_DEG
+                 + (config.PAN_MIN_DEG - config.PAN_CENTER_DEG) / pan_k)
+        pan_b = (config.POINTER_PAN_OFFSET_DEG
+                 + (config.PAN_MAX_DEG - config.PAN_CENTER_DEG) / pan_k)
+        tilt_a = (config.POINTER_TILT_OFFSET_DEG
+                  + (config.TILT_MIN_DEG - config.TILT_CENTER_DEG) / tilt_k)
+        tilt_b = (config.POINTER_TILT_OFFSET_DEG
+                  + (config.TILT_MAX_DEG - config.TILT_CENTER_DEG) / tilt_k)
         self.pan_min = min(pan_a, pan_b)
         self.pan_max = max(pan_a, pan_b)
         self.tilt_min = min(tilt_a, tilt_b)
@@ -114,14 +119,20 @@ class AimController(object):
 
     def platform_to_servo(self, pan, tilt):
         return (
-            config.PAN_CENTER_DEG + config.PAN_SIGN * pan,
-            config.TILT_CENTER_DEG + config.TILT_SIGN * tilt,
+            config.PAN_CENTER_DEG + config.PAN_SIGN * config.PAN_GAIN
+            * (float(pan) - config.POINTER_PAN_OFFSET_DEG),
+            config.TILT_CENTER_DEG + config.TILT_SIGN * config.TILT_GAIN
+            * (float(tilt) - config.POINTER_TILT_OFFSET_DEG),
         )
 
     def servo_to_platform(self, pan_servo, tilt_servo):
         return (
-            (pan_servo - config.PAN_CENTER_DEG) / config.PAN_SIGN,
-            (tilt_servo - config.TILT_CENTER_DEG) / config.TILT_SIGN,
+            config.POINTER_PAN_OFFSET_DEG
+            + (float(pan_servo) - config.PAN_CENTER_DEG)
+            / (config.PAN_SIGN * config.PAN_GAIN),
+            config.POINTER_TILT_OFFSET_DEG
+            + (float(tilt_servo) - config.TILT_CENTER_DEG)
+            / (config.TILT_SIGN * config.TILT_GAIN),
         )
 
     def _apply_target(self, target_pan, target_tilt, dt):

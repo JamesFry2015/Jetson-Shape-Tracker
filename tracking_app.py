@@ -460,42 +460,33 @@ def main():
                     residual_tilt = target_tilt - aim.current_tilt
                     error = max(abs(residual_pan), abs(residual_tilt))
 
-                    # Laser hanya ON saat state POINT (target sudah di dalam
-                    # toleransi & servo hampir selesai mengejar). Selama AIM
-                    # laser OFF agar tidak menyapu keluar target/batas.
+                    # Laser OFF saat SEARCH/SAFE atau error > 5 derajat.
+                    # Dalam radius 5 derajat laser boleh ON (AIM maupun POINT)
+                    # supaya kamera bisa melihat titik laser untuk closed-loop;
+                    # state POINT hanya jika residual <= AIM_TOLERANCE_DEG.
                     if error > config.AIM_TOLERANCE_DEG:
                         state = STATE_AIM
-                        set_laser(False)
+                        point_time = None
                     else:
                         state = STATE_POINT
-                        set_laser(True)
                         if point_time is None:
                             point_time = now
+                    set_laser(error <= 5.0)
 
-                    if state == STATE_POINT and laser_on \
-                            and target is not None:
-                        x, y, width, height = target["bbox"]
-                        pad_x = max(20, int(0.5 * width))
-                        pad_y = max(20, int(0.5 * height))
-                        search = (
-                            max(0, x - pad_x),
-                            max(0, y - pad_y),
-                            min(engine.width, x + width + pad_x)
-                            - max(0, x - pad_x),
-                            min(engine.height, y + height + pad_y)
-                            - max(0, y - pad_y),
-                        )
-                        spot = detect_laser_spot(
-                            engine.rectified_left, search
-                        )
+                    if laser_on and target is not None:
+                        # Cari titik laser di seluruh frame (bukan hanya bbox
+                        # target) agar bisa menarik laser masuk ke target walau
+                        # offset mekanis masih beberapa derajat.
+                        spot = detect_laser_spot(engine.rectified_left)
                         if spot is not None:
                             corr_pan, corr_tilt = spot_correction_deg(
                                 spot["u"], spot["v"],
                                 target["centroid"][0], target["centroid"][1],
                                 engine.fx, engine.fy,
                             )
-                            target_pan += 0.6 * corr_pan
-                            target_tilt += 0.6 * corr_tilt
+                            # Gain rendah supaya stabil terhadap latency kamera.
+                            target_pan += 0.35 * corr_pan
+                            target_tilt += 0.35 * corr_tilt
                             residual_pan = target_pan - aim.current_pan
                             residual_tilt = target_tilt - aim.current_tilt
                             error = max(abs(residual_pan),
@@ -510,8 +501,12 @@ def main():
                             )
                             if error > config.AIM_TOLERANCE_DEG:
                                 state = STATE_AIM
-                                set_laser(False)
                                 point_time = None
+                            else:
+                                state = STATE_POINT
+                                if point_time is None:
+                                    point_time = now
+                            set_laser(error <= 5.0)
 
                     control_now = time.monotonic()
                     control_dt = control_now - last_control_time

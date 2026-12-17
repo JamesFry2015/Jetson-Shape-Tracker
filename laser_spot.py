@@ -31,34 +31,37 @@ def detect_laser_spot(image_bgr, search_bbox=None):
 
     b, g, r = cv2.split(image.astype(np.int16))
     redness = r - np.maximum(g, b)
-    mask = (
-        (redness > 45) & (r > 190)
-    ).astype(np.uint8) * 255
-    if not np.any(mask):
+    idx = int(np.argmax(redness))
+    peak_y, peak_x = divmod(idx, redness.shape[1])
+    peak_red = int(redness[peak_y, peak_x])
+    peak_r = int(r[peak_y, peak_x])
+    # Ambang ketat supaya kain/plastik pink (redness ~80-100) tidak dianggap
+    # titik laser. Titik laser nyata punya peak redness >= 115 dan r > 200.
+    if peak_red < 110 or peak_r < 200:
         return None
 
-    result = cv2.findContours(
-        mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-    )
-    contours = result[1] if len(result) == 3 else result[0]
+    mask = (
+        (redness > 80) & (r > 190)
+    ).astype(np.uint8)
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+    label = int(labels[peak_y, peak_x])
+    if label <= 0:
+        return None
+    area = float(stats[label, cv2.CC_STAT_AREA])
+    if not (config.LASER_SPOT_MIN_AREA <= area
+            <= config.LASER_SPOT_MAX_AREA):
+        return None
 
-    best = None
-    for contour in contours:
-        area = float(cv2.contourArea(contour))
-        if not (config.LASER_SPOT_MIN_AREA <= area
-                <= config.LASER_SPOT_MAX_AREA):
-            continue
-        moments = cv2.moments(contour)
-        if moments["m00"] <= 0.0:
-            continue
-        u = moments["m10"] / moments["m00"] + offset_x
-        v = moments["m01"] / moments["m00"] + offset_y
-        score = float(redness.max())
-        if best is None or area > best["area"]:
-            best = {
-                "u": float(u),
-                "v": float(v),
-                "area": area,
-                "score": score,
-            }
-    return best
+    ys, xs = np.where(labels == label)
+    weights = redness[ys, xs].astype(np.float64) ** 2
+    total = float(weights.sum())
+    if total <= 0.0:
+        return None
+    u = float((xs * weights).sum() / total) + offset_x
+    v = float((ys * weights).sum() / total) + offset_y
+    return {
+        "u": u,
+        "v": v,
+        "area": area,
+        "score": float(peak_red),
+    }

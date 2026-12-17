@@ -94,8 +94,17 @@ TILT_GPIO_PIN = 33
 # dirakit. PAN_SIGN/TILT_SIGN membalik arah jika mekanisme bergerak terbalik.
 PAN_CENTER_DEG = 90.0
 TILT_CENTER_DEG = 90.0
-PAN_SIGN = 1.0
-TILT_SIGN = 1.0
+# Hasil kalibrasi laser 17-12-2026 (D5=pan, D3=tilt):
+# - menaikkan sudut servo pan menurunkan arah sinar (ke kiri), demikian juga tilt
+# - laser terpasang miring: saat servo 90/90 sinar mengarah ~+22 derajat ke
+#   kanan dan ~+22 derajat ke atas (keluar frame). Offset + gain ini memetakan
+#   sudut platform (derajat arah sinar relatif sumbu kamera) ke sudut servo.
+PAN_SIGN = -1.0
+TILT_SIGN = -1.0
+PAN_GAIN = 1.087
+TILT_GAIN = 1.136
+POINTER_PAN_OFFSET_DEG = 22.2
+POINTER_TILT_OFFSET_DEG = 21.5
 PAN_MIN_DEG = 20.0
 PAN_MAX_DEG = 160.0
 TILT_MIN_DEG = 20.0

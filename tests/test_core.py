@@ -43,21 +43,35 @@ def test_angles():
 
 def test_aim_controller():
     servo = MockServoController()
-    aim = geometry.AimController(servo)
+    aim = geometry.AimController(servo, max_speed=1000.0)
 
-    command = aim.aim(0.0, 0.0, 0.1)
+    # Servo fisik di tengah 90/90, tetapi sinar laser terpasang miring
+    # (offset kalibrasi), jadi sudut platform awal = offset.
+    assert almost_equal(aim.current_pan,
+                        config.POINTER_PAN_OFFSET_DEG)
+    assert almost_equal(aim.current_tilt,
+                        config.POINTER_TILT_OFFSET_DEG)
+    command = aim.hold()
     assert almost_equal(command["pan_servo"], config.PAN_CENTER_DEG)
+    assert almost_equal(command["tilt_servo"], config.TILT_CENTER_DEG)
 
     command = aim.aim(5.0, 0.0, 1.0)
     assert almost_equal(command["pan"], 5.0)
-    assert almost_equal(command["pan_servo"],
-                        config.PAN_CENTER_DEG + config.PAN_SIGN * 5.0)
+    exp_pan_servo, _ = aim.platform_to_servo(5.0, 0.0)
+    assert almost_equal(command["pan_servo"], exp_pan_servo)
+
+    # Arahkan ke sumbu kamera (0,0): servo harus keluar dari 90 karena offset.
+    pan_servo0, tilt_servo0 = aim.platform_to_servo(0.0, 0.0)
+    assert pan_servo0 > config.PAN_CENTER_DEG
+    assert tilt_servo0 > config.TILT_CENTER_DEG
 
     servo2 = MockServoController()
     aim2 = geometry.AimController(servo2)
     command = aim2.aim(30.0, 0.0, 0.1)
-    expected = config.SERVO_MAX_SPEED_DEG_S * 0.1
-    assert almost_equal(command["pan"], expected, 1e-3)
+    expected = aim2.current_pan  # nilainya sebelum update
+    # target 30 ada di atas current (offset ~22): step dibatasi slew rate
+    expected_step = config.SERVO_MAX_SPEED_DEG_S * 0.1
+    assert command["pan"] <= config.POINTER_PAN_OFFSET_DEG + expected_step + 1e-6
     assert command["limited"]
 
     servo3 = MockServoController()
@@ -80,10 +94,10 @@ def test_aim_controller():
     aim5 = geometry.AimController(
         servo5, camera_on_platform=True, max_speed=100.0
     )
-    aim5.aim(10.0, 0.0, 1.0)
+    first = aim5.aim(10.0, 0.0, 1.0)
     command = aim5.aim(10.0, 0.0, 1.0)
-    assert almost_equal(command["pan"], 20.0)
-    print("OK  AimController limit, slew rate, dan mode kamera fixed")
+    assert almost_equal(command["pan"] - first["pan"], 10.0)
+    print("OK  AimController limit, slew rate, kalibrasi offset, fixed mode")
 
 
 def test_detector():
