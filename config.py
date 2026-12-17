@@ -73,6 +73,9 @@ TARGETS = (
 MIN_CONTOUR_AREA = 300
 MAX_CONTOUR_AREA_RATIO = 0.25
 TARGET_MORPH_KERNEL = 5
+# Deteksi warna/bentuk dilakukan pada setengah resolusi agar GUI responsif;
+# bbox/kontur dikembalikan ke koordinat resolusi penuh.
+DETECT_SCALE = 0.5
 
 # ---------------------------------------------------------------------------
 # Servo pan-tilt

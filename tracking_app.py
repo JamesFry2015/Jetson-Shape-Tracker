@@ -367,14 +367,18 @@ def main():
                 left_frame = left_camera.read_frame()
                 right_frame = right_camera.read_frame()
 
-            engine.compute(left_frame, right_frame)
+            # Rektifikasi ringan tiap frame; SGBM hanya di ROI target
+            # sehingga feed kamera tetap responsif.
+            engine.rectify(left_frame, right_frame)
             targets = detector.detect(engine.rectified_left)
             target = select_target(targets, selected_label, last_centroid)
             if target is not None:
                 selected_label = target["label"]
                 last_centroid = target["centroid"]
 
-            loc_stereo = engine.locate(target) if target is not None else None
+            loc_stereo = (
+                engine.locate_roi(target) if target is not None else None
+            )
             loc_mono = None
             if target is not None:
                 mono_z = estimate_distance_monocular(target, engine.fx)

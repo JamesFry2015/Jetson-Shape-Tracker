@@ -116,14 +116,16 @@ class DepthEngine(object):
         self.rectified_left = None
         self.rectified_right = None
         self.disparity = None
+        self._viz_disparity = None
+        self._roi = None
         self.limit_ratio = 0.0
         self.valid_ratio = 0.0
         self.min_range = (
             self.fx * self.baseline / float(self.num_disparities - 1)
         )
 
-    def compute(self, left_bgr, right_bgr):
-        """Rektifikasi penuh + SGBM setengah resolusi."""
+    def rectify(self, left_bgr, right_bgr):
+        """Rektifikasi penuh tanpa SGBM (disparity di-reset)."""
         if left_bgr is None or right_bgr is None:
             raise ValueError("frame kamera kosong")
         if left_bgr.shape[:2] != (self.height, self.width):
@@ -144,7 +146,15 @@ class DepthEngine(object):
             interpolation=cv2.INTER_LINEAR,
             borderMode=cv2.BORDER_CONSTANT,
         )
+        self.disparity = None
+        self._viz_disparity = None
+        self._roi = None
+        self.limit_ratio = 0.0
+        self.valid_ratio = 0.0
+        return self.rectified_left
 
+    def _half_gray(self):
+        """Frame terrektifikasi -> grayscale setengah resolusi."""
         left_small = cv2.resize(
             self.rectified_left, (self.half_width, self.half_height),
             interpolation=cv2.INTER_AREA,
@@ -155,16 +165,81 @@ class DepthEngine(object):
         )
         left_gray = cv2.cvtColor(left_small, cv2.COLOR_BGR2GRAY)
         right_gray = cv2.cvtColor(right_small, cv2.COLOR_BGR2GRAY)
+        return left_gray, right_gray
+
+    def _update_stats(self, disparity):
+        valid = int(np.count_nonzero(disparity > 0))
+        limit = float(self.num_disparities - 1)
+        hits = int(np.count_nonzero(disparity >= limit - 0.01))
+        self.limit_ratio = hits / float(max(1, valid))
+        self.valid_ratio = valid / float(max(1, disparity.size))
+
+    def compute(self, left_bgr, right_bgr):
+        """Rektifikasi penuh + SGBM setengah resolusi ( seluruh frame )."""
+        self.rectify(left_bgr, right_bgr)
+        left_gray, right_gray = self._half_gray()
 
         raw = self.stereo.compute(left_gray, right_gray)
         self.disparity = raw.astype(np.float32) / 16.0
-
-        valid = int(np.count_nonzero(self.disparity > 0))
-        limit = float(self.num_disparities - 1)
-        hits = int(np.count_nonzero(self.disparity >= limit - 0.01))
-        self.limit_ratio = hits / float(max(1, valid))
-        self.valid_ratio = valid / float(self.disparity.size)
+        self._viz_disparity = None
+        self._roi = None
+        self._update_stats(self.disparity)
         return self.disparity
+
+    def locate_roi(self, target):
+        """Cepat: SGBM hanya pada potongan ROI di sekitar target.
+
+        SGBM dijalankan pada crop kiri & kanan dengan rentang x yang sama
+        [cx0, cx1). Crop diperlebar ke kiri sebesar numDisparities sehingga
+        semua piksel target (termasuk cincin di sekitarnya) memiliki kandidat
+        pasangan kanan di dalam crop; hasil disparity-nya identik dengan SGBM
+        penuh pada rentang tersebut.
+        """
+        if self.rectified_left is None or self.rectified_right is None:
+            raise RuntimeError("panggil rectify() sebelum locate_roi()")
+        if target is None:
+            return None
+
+        x, y, width, height = target["bbox"]
+        sx = self.half_width / float(self.width)
+        sy = self.half_height / float(self.height)
+        margin_x = max(18, int(round(0.40 * width)))
+        margin_y = max(18, int(round(0.40 * height)))
+        rx = max(0, x - margin_x)
+        ry = max(0, y - margin_y)
+        rx1 = min(self.width, x + width + margin_x)
+        ry1 = min(self.height, y + height + margin_y)
+
+        rhx0 = max(0, int(math.floor(rx * sx)))
+        rhy0 = max(0, int(math.floor(ry * sy)))
+        rhx1 = min(self.half_width, int(math.ceil(rx1 * sx)))
+        rhy1 = min(self.half_height, int(math.ceil(ry1 * sy)))
+        if rhx1 <= rhx0 or rhy1 <= rhy0:
+            return None
+
+        pad = 4
+        cx0 = max(0, rhx0 - self.num_disparities - pad)
+        cx1 = min(self.half_width, rhx1 + pad)
+        cy0 = max(0, rhy0 - pad)
+        cy1 = min(self.half_height, rhy1 + pad)
+        if cx1 - cx0 < 16 or cy1 - cy0 < 4:
+            return None
+
+        left_gray, right_gray = self._half_gray()
+        left_crop = np.ascontiguousarray(left_gray[cy0:cy1, cx0:cx1])
+        right_crop = np.ascontiguousarray(right_gray[cy0:cy1, cx0:cx1])
+        raw = self.stereo.compute(left_crop, right_crop)
+        roi_disparity = raw.astype(np.float32) / 16.0
+
+        full = np.zeros(
+            (self.half_height, self.half_width), dtype=np.float32
+        )
+        full[cy0:cy1, cx0:cx1] = roi_disparity
+        self.disparity = full
+        self._roi = (cx0, cy0, cx1 - cx0, cy1 - cy0)
+        self._viz_disparity = roi_disparity
+        self._update_stats(roi_disparity)
+        return self.locate(target)
 
     def point_from_pixel(self, u, v, depth_z):
         """Ubah piksel terrektifikasi + Z menjadi koordinat 3D kamera."""
@@ -311,14 +386,18 @@ class DepthEngine(object):
         }
 
     def disparity_visualization(self):
-        if self.disparity is None:
+        source = (
+            self._viz_disparity if self._viz_disparity is not None
+            else self.disparity
+        )
+        if source is None:
             return None
-        valid = self.disparity > 0
-        output = np.zeros_like(self.disparity, dtype=np.float32)
+        valid = source > 0
+        output = np.zeros_like(source, dtype=np.float32)
         if np.any(valid):
-            maximum = float(self.disparity[valid].max())
+            maximum = float(source[valid].max())
             if maximum > 0.0:
-                output[valid] = self.disparity[valid] * (255.0 / maximum)
+                output[valid] = source[valid] * (255.0 / maximum)
         output = np.clip(output, 0.0, 255.0).astype(np.uint8)
         return cv2.applyColorMap(output, cv2.COLORMAP_JET)
 

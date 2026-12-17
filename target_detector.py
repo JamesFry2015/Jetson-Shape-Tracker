@@ -101,7 +101,8 @@ def _find_contours(mask):
 
 
 class TargetDetector(object):
-    def __init__(self, targets=None, min_area=None, morph_kernel=None):
+    def __init__(self, targets=None, min_area=None, morph_kernel=None,
+                 detect_scale=None):
         self.specs = _target_specs() if targets is None else {
             spec["label"]: spec for spec in targets
         }
@@ -112,8 +113,16 @@ class TargetDetector(object):
             config.TARGET_MORPH_KERNEL if morph_kernel is None
             else int(morph_kernel)
         )
+        self.detect_scale = float(
+            config.DETECT_SCALE if detect_scale is None else detect_scale
+        )
+        if not (0.15 <= self.detect_scale <= 1.0):
+            raise ValueError("detect_scale harus 0.15-1.0")
+        scaled_kernel = max(3, int(round(kernel_size * self.detect_scale)))
+        if scaled_kernel % 2 == 0:
+            scaled_kernel += 1
         self.kernel = cv2.getStructuringElement(
-            cv2.MORPH_ELLIPSE, (kernel_size, kernel_size)
+            cv2.MORPH_ELLIPSE, (scaled_kernel, scaled_kernel)
         )
 
     def detect(self, image_bgr):
@@ -121,8 +130,24 @@ class TargetDetector(object):
             return []
 
         height, width = image_bgr.shape[:2]
-        max_area = config.MAX_CONTOUR_AREA_RATIO * width * height
-        hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+        scale = self.detect_scale
+        if scale < 0.999:
+            small_width = max(16, int(round(width * scale)))
+            small_height = max(16, int(round(height * scale)))
+            small = cv2.resize(
+                image_bgr, (small_width, small_height),
+                interpolation=cv2.INTER_AREA,
+            )
+            sx = small_width / float(width)
+            sy = small_height / float(height)
+        else:
+            small = image_bgr
+            sx = sy = 1.0
+        small_height, small_width = small.shape[:2]
+
+        max_area = config.MAX_CONTOUR_AREA_RATIO * small_width * small_height
+        min_area = self.min_area * sx * sy
+        hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
         targets = []
 
         for label, spec in self.specs.items():
@@ -131,15 +156,26 @@ class TargetDetector(object):
             mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, self.kernel)
 
             contours, _ = _find_contours(mask)
-            for contour in contours:
-                area = cv2.contourArea(contour)
-                if area < self.min_area or area > max_area:
+            for contour_small in contours:
+                area_small = cv2.contourArea(contour_small)
+                if area_small < min_area or area_small > max_area:
                     continue
 
-                shape = _classify_shape(contour)
+                shape = _classify_shape(contour_small)
                 if shape != spec["shape"]:
                     continue
 
+                # Kembalikan kontur ke koordinat resolusi penuh supaya
+                # bbox, centroid, mask, dan depth memakai skala kalibrasi.
+                if scale < 0.999:
+                    contour = contour_small.astype(np.float32)
+                    contour[:, 0, 0] /= sx
+                    contour[:, 0, 1] /= sy
+                    contour = np.round(contour).astype(np.int32)
+                else:
+                    contour = contour_small
+
+                area = cv2.contourArea(contour)
                 moments = cv2.moments(contour)
                 if moments["m00"] <= 0.0:
                     continue
@@ -147,6 +183,8 @@ class TargetDetector(object):
                 center_y = moments["m01"] / moments["m00"]
 
                 x, y, box_width, box_height = cv2.boundingRect(contour)
+                if box_width <= 0 or box_height <= 0:
+                    continue
                 local_mask = np.zeros((box_height, box_width), dtype=np.uint8)
                 shifted = contour.copy()
                 shifted[:, 0, 0] -= x
