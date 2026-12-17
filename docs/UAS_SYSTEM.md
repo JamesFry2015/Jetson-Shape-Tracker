@@ -29,14 +29,17 @@ Diagram sumber: `docs/diagrams/architecture.dot`. Ringkasan aliran data:
          │ frame BGR (GStreamer fdsink)
          ▼
 ┌──────────────────┐
-│ DepthEngine      │  rektifikasi penuh + SGBM setengah resolusi
-│                  │  Z = fx * B / d
+│ TargetDetector   │  HSV + contour half-res (cepat): lingkaran merah,
+│                  │  kotak hijau, segitiga biru
+└────────┬─────────┘
+         │ bbox + kontur (koordinat resolusi penuh)
+         ▼
+┌──────────────────┐
+│ DepthEngine      │  rektifikasi penuh + SGBM ROI di sekitar target,
+│                  │  Z = fx * B / d (full-frame untuk evaluasi depth)
 └────────┬─────────┘
          │ rectified_left + disparity + 3D
          ▼
-┌──────────────────┐
-│ TargetDetector   │  HSV + contour: lingkaran merah, kotak hijau,
-│                  │  segitiga biru
 └────────┬─────────┘
          │ bbox, centroid, mask
          ▼
